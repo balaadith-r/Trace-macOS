@@ -1,0 +1,25 @@
+# Swift / SwiftPM
+.build/
+.swiftpm/
+Package.resolved
+*.xcodeproj/
+xcuserdata/
+DerivedData/
+
+# Built app bundles and release artifacts
+build/
+*.app
+*.zip
+*.dmg
+
+# Signing material — never commit
+*.p12
+*.cer
+*.certSigningRequest
+*.keychain-db
+
+# macOS
+.DS_Store
+
+# Claude Code local settings
+.claude/settings.local.json

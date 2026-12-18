@@ -1,0 +1,92 @@
+TRACE — TODO
+============
+Legend: [ ] todo   [~] in progress   [x] done   [?] needs owner decision
+Context and decisions live in CLAUDE.md; gesture draft in GESTURES.md.
+
+
+M0 — PROJECT SETUP
+[x] git init + .gitignore, remote origin -> github.com/balaadith-r/Trace-macOS (owner pushes, not Claude)
+[?] Commit email: use the GitHub noreply address so the personal email isn't public
+[ ] Swift Package (Swift 6, macOS 14+), built with Command Line Tools (no Xcode needed yet)
+[ ] Script to wrap the build into Trace.app (Info.plist: camera usage text, LSUIElement = menu bar only)
+[ ] Self-signed code-signing certificate so Camera and Accessibility permissions survive rebuilds
+[ ] README stub with the privacy promise
+
+
+M1 — PROTOTYPE: SEE THE HAND
+[ ] Camera capture (AVFoundation), low resolution
+[ ] Apple Vision hand pose: 21 points, left/right
+[ ] Debug window (stays in the app permanently, opened from the menu bar):
+    - live camera view with hand points drawn on top
+    - stats: fps, ms per frame, detection confidence, CPU/memory
+    - grows with each milestone: recognized gesture, current state (Off/Idle/Watching/Active),
+      face box + "looking at screen", gaze point, calibration values, log of rejected gestures
+[ ] Measure CPU / memory / energy in the leaning-back pose
+[ ] Check: is the hand in frame when leaning back with the hand near the chin?
+
+
+M2 — CURSOR BASICS
+[ ] Accessibility permission + mouse events (CGEvent)
+[ ] Engage / disengage gesture (draft: point to engage, relax or open palm to exit)
+[ ] Relative, trackpad-like movement from a steady palm point, with acceleration
+[ ] Smoothing (One Euro filter), tuned for jitter vs. lag
+[ ] Left click by pinch, with the cursor frozen when the pinch starts
+[ ] Feel test: can you hit a normal-sized button comfortably?
+
+
+M3 — GAZE AS INTENT
+[ ] Face detection + head angle + pupil points (Vision)
+[ ] "Looking at the screen?" signal
+[ ] Gate all gestures on looking at the screen
+[ ] Rejection rules: hand touching the face, low confidence, hand at frame edge, recent keyboard/trackpad input
+
+
+M4 — POWER STATES (LIGHTWEIGHT)
+[ ] Off / Idle / Watching / Active state machine
+[ ] Detect keyboard/trackpad inactivity
+[ ] Frame rate + resolution per state; crop around the hand
+[ ] Pause on screen lock, display sleep, Low Power Mode (setting, default pause)
+[ ] Re-measure against targets: Idle < ~2% CPU, Active < ~10%, < ~80 MB
+
+
+M5 — MENU BAR APP + SETTINGS
+[ ] Menu bar icon that shows the state
+[ ] Dropdown: toggle, state, Calibrate, Settings, Quit
+[ ] Settings: auto start + delay, hotkey, launch at login, controlling hand, sensitivity, power, camera picker
+[ ] First-run onboarding: permissions + unsigned-app note
+
+
+M6 — CALIBRATION
+[ ] Multi-posture flow (upright / leaning back / slouched), 1–2 min total
+[ ] Hand-in-frame check, personal pinch distances
+[ ] Gaze calibration per screen (built-in + external monitor)
+[ ] Recalibrate when the camera changes
+
+
+M7 — FULL GESTURE SET (v1)
+[?] Owner sends the new gesture list. Needed before M2 for engage + click; the rest before M7
+[?] Open-palm swipe left/right: desktops or browser back/forward?
+[ ] Right click, double click, drag, scroll (vertical + horizontal)
+[ ] Quick gestures: desktop swipes, Mission Control
+[ ] Cooldowns + speed/distance thresholds
+
+
+M8 — GAZE "WHERE"
+[ ] Cursor jumps to the gaze point when cursor mode starts
+[ ] Which monitor / window / region the gaze is on
+[ ] Multi-monitor support
+[ ] Decide whether Vision is good enough or the iris model needs MediaPipe (benchmark)
+
+
+M9 — RELEASE
+[ ] Zipped .app on GitHub Releases
+[ ] Homebrew tap (avoids the Gatekeeper "Open Anyway" step)
+[ ] README: install steps, permissions, privacy promise, tagline
+[ ] M1 tester for the low-end baseline
+
+
+OPEN / LATER
+[?] On-screen indicator: yes or no
+[?] Friends' macOS versions: confirm the macOS 14 minimum
+[ ] Install Xcode (free) only if we need Instruments / the Core ML performance report
+[ ] Later: media controls, volume, zoom
