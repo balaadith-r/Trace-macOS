@@ -11,6 +11,9 @@ struct HandOverlay: View {
         let imageSize = model.imageSize
         let mirrored = model.mirrored
         let nearEdge = model.nearEdge
+        let cursorMode = model.cursor.cursorMode
+        let frozen = model.cursor.frozen
+        let controllingSide = model.cursor.controllingSide
 
         Canvas { context, size in
             let rect = VideoGeometry.aspectFitRect(content: imageSize, in: size)
@@ -38,6 +41,12 @@ struct HandOverlay: View {
                     context.fill(dot, with: .color(color.opacity(0.4 + 0.6 * confidence)))
                 }
 
+                // Ring on the fingertip that drives the cursor.
+                if cursorMode, hand.chirality == controllingSide, let tip = point(.indexTip) {
+                    let ring = Path(ellipseIn: CGRect(x: tip.x - 11, y: tip.y - 11, width: 22, height: 22))
+                    context.stroke(ring, with: .color(frozen ? .orange : .white), lineWidth: 2.5)
+                }
+
                 if let wrist = point(.wrist) {
                     let label = Text(Self.label(for: hand.chirality))
                         .font(.system(size: 13, weight: .bold, design: .rounded))
@@ -46,8 +55,13 @@ struct HandOverlay: View {
                 }
             }
 
+            if cursorMode {
+                context.stroke(Path(rect.insetBy(dx: 3, dy: 3)), with: .color(.green), lineWidth: 6)
+                context.draw(Text("CURSOR MODE").font(.system(size: 12, weight: .heavy)).foregroundColor(.green),
+                             at: CGPoint(x: rect.midX, y: rect.minY + 18))
+            }
             if nearEdge {
-                context.stroke(Path(rect.insetBy(dx: 2, dy: 2)), with: .color(.orange), lineWidth: 4)
+                context.stroke(Path(rect.insetBy(dx: 9, dy: 9)), with: .color(.orange), lineWidth: 3)
             }
         }
         .allowsHitTesting(false)

@@ -21,7 +21,7 @@ public struct NormalizedPoint: Sendable, Codable, Equatable {
 }
 
 /// The 21 hand keypoints every hand tracker reports.
-public enum HandJoint: String, CaseIterable, Sendable, Codable {
+public enum HandJoint: String, CaseIterable, Sendable, Codable, CodingKeyRepresentable {
     case wrist
     case thumbCMC, thumbMP, thumbIP, thumbTip
     case indexMCP, indexPIP, indexDIP, indexTip
@@ -30,7 +30,7 @@ public enum HandJoint: String, CaseIterable, Sendable, Codable {
     case littleMCP, littlePIP, littleDIP, littleTip
 }
 
-public enum HandSide: String, Sendable, Codable {
+public enum HandSide: String, Sendable, Codable, CodingKeyRepresentable {
     case left, right, unknown
 }
 

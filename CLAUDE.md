@@ -12,7 +12,7 @@ It is a **secondary mouse for when you're leaning back in your chair** and don't
 
 ## Status
 
-- **Phase:** Development. **M0 + M1 done (2026-12-19):** the app builds without Xcode, and the debug window shows live hand tracking. Next: M2 (cursor basics). Task tracking is in [todo.txt](todo.txt).
+- **Phase:** Development. **M0 + M1 done (2026-12-19):** the app builds without Xcode, and the debug window shows live hand tracking. **M2 (cursor basics) built, in tuning (2026-12-19):** squeeze, fingertip cursor, tap clicks work live; open issues and the next-session plan are under M2 in [todo.txt](todo.txt).
 - **Created:** 2026-12-17
 
 ## Dev Environment

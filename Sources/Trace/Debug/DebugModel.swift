@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 import Observation
 import TraceCore
 
@@ -10,6 +11,10 @@ struct DebugSnapshot: Sendable {
     var trackerMs: Double
     var handPresence: Double
     var nearEdge: Bool
+    var cursor: CursorEngine.Diagnostics
+    var accessibilityGranted: Bool
+    var recordingFrames: Int?
+    var recordingFile: String?
 }
 
 @MainActor
@@ -32,6 +37,28 @@ final class DebugModel {
     /// The preview behaves like a mirror; tracking data itself stays unmirrored.
     var mirrored = true
 
+    // M2: cursor control
+    var cursor = CursorEngine.Diagnostics()
+    var accessibilityGranted = AccessibilityPermission.isGranted
+    var recentGestures: [String] = []
+    var recordingFrames: Int?
+    var recordingFile: String?
+    private(set) var mouseControl = false
+    private(set) var sensitivity: Double
+    private(set) var recording = false
+
+    @ObservationIgnored private let settings: ControlSettings
+    @ObservationIgnored private let timeFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "HH:mm:ss"
+        return f
+    }()
+
+    init(settings: ControlSettings) {
+        self.settings = settings
+        sensitivity = settings.sensitivity
+    }
+
     func apply(_ s: DebugSnapshot) {
         hands = s.hands
         imageSize = s.imageSize
@@ -39,6 +66,32 @@ final class DebugModel {
         trackerMs = s.trackerMs
         handPresence = s.handPresence
         nearEdge = s.nearEdge
+        cursor = s.cursor
+        accessibilityGranted = s.accessibilityGranted
+        recordingFrames = s.recordingFrames
+        recordingFile = s.recordingFile
+        if !s.cursor.notes.isEmpty {
+            let stamp = timeFormatter.string(from: Date())
+            recentGestures.insert(contentsOf: s.cursor.notes.reversed().map { "\(stamp)  \($0)" }, at: 0)
+            recentGestures = Array(recentGestures.prefix(10))
+        }
+    }
+
+    func setMouseControl(_ on: Bool) {
+        mouseControl = on
+        settings.mouseControl = on
+        if on && !AccessibilityPermission.isGranted { AccessibilityPermission.request() }
+        DebugLog.shared.log("mouse control \(on ? "ON" : "OFF (dry run)")")
+    }
+
+    func setSensitivity(_ value: Double) {
+        sensitivity = value
+        settings.sensitivity = value
+    }
+
+    func setRecording(_ on: Bool) {
+        recording = on
+        settings.recording = on
     }
 
     func reset() {
@@ -48,6 +101,9 @@ final class DebugModel {
         handPresence = 0
         nearEdge = false
         status = ""
+        cursor = CursorEngine.Diagnostics()
+        recording = false
+        recordingFrames = nil
     }
 
     /// One line for the text log every few seconds.
@@ -55,8 +111,10 @@ final class DebugModel {
         let handText = hands.isEmpty ? "none"
             : hands.map { "\($0.chirality.rawValue)(\(Int($0.averageConfidence * 100))%)" }.joined(separator: ",")
         return String(
-            format: "stats fps=%.1f tracker=%.1fms hands=%@ visible5s=%d%% edge=%@ cpu=%.1f%% mem=%.0fMB",
-            fps, trackerMs, handText, Int(handPresence * 100), nearEdge ? "yes" : "no", cpuPercent, memoryMB
+            format: "stats fps=%.1f tracker=%.1fms hands=%@ visible5s=%d%% edge=%@ mode=%@ control=%@ cpu=%.1f%% mem=%.0fMB",
+            fps, trackerMs, handText, Int(handPresence * 100), nearEdge ? "yes" : "no",
+            cursor.cursorMode ? "cursor" : "free", mouseControl ? (accessibilityGranted ? "live" : "no-permission") : "dry",
+            cpuPercent, memoryMB
         )
     }
 }

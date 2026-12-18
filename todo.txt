@@ -34,14 +34,45 @@ M1 — PROTOTYPE: SEE THE HAND
 
 
 M2 — CURSOR BASICS
-[ ] Accessibility permission + mouse events (CGEvent)
-[ ] Squeeze toggle (open -> tight fist -> open) for cursor mode + 5 s no-movement auto-off
-[ ] Relative, trackpad-like movement following the index fingertip (relaxed open hand), with acceleration
-[ ] Cursor rollback (~150 ms history) + freeze when a tap/pinch is recognized
-[ ] Smoothing (One Euro filter), tuned for jitter vs. lag
-[ ] Left click = index tap (HIGH RISK: depth motion, 2D only), cursor frozen at tap start
-[ ] If the tap is unreliable: try MediaPipe's model (rough depth), then fall back to a pinch-tap
+[x] Accessibility permission + mouse events (CGEvent); "Control the mouse" toggle, off at every launch (dry run)
+[x] Squeeze toggle (open -> tight fist -> open) for cursor mode + 5 s no-movement / 2 s hand-gone auto-off
+[x] Relative, trackpad-like movement following the index fingertip, with acceleration + sensitivity slider
+[x] Smoothing (One Euro filter)
+[x] Index tap = left click, index + middle tap = right click, two quick taps = double click
+[x] Cursor freezes while a possible tap is in progress; click snaps back to where the cursor was before
+[x] Debug window: mode, squeeze phase, finger curl bars, tap deviation bars, recent gestures, recording
+[x] Landmark recording (numbers only) -> ~/Library/Application Support/Trace/recordings
+[x] 61 unit tests (synthetic hands): squeeze, taps, mapper, engine
+[x] Feel test 1 (2026-12-19): squeeze reliable (every attempt). Taps: only ~3 of 10 caught, constant
+    false "possible taps" froze the cursor, and the exit squeeze fired a right click
+[x] Tap detection rebuilt from the recording: a tap = finger looks 12.5 %+ shorter vs the last 2 frames,
+    recovering within 0.35 s. Squeeze/tap conflict handled in the engine. Replay: all 13 visible taps
+    caught, 0 right clicks, no known false positives (Tests/TraceCoreTests/Fixtures/right-hand-taps.jsonl)
+[x] Feel test 2 (2026-12-19, live + dry run, recording hands-2026-12-18T22-24-22Z.jsonl):
+    + 34 left clicks, long runs of consecutive taps caught; double/triple clicks work
+    + legit right clicks work (index ~15-30 %, middle ~12-28 % drop)
+    + exit squeeze from an open hand no longer clicks ("part of a squeeze" x3)
+    - FALSE RIGHT CLICKS when closing the hand into a fist: both fingers drop 80-92 %.
+      Happens when a squeeze doesn't complete (recording 31.3-33.5 s: fist, then reopens only
+      halfway, so it never counts as "open" again, then closes again)
+    - 18 "too slow": mostly quick two-finger taps where the finger settles shorter / two dips merge
+      (recording ~26.6-27.2 s); each freezes the cursor up to ~0.4 s
+    - 24 "too small" at 8-12 %: some are gentle real taps (recording 14.57 s: 0.76 -> 0.68, clean dip)
+    ? cursor feel and left hand: no verbal feedback yet; ask the owner
 [ ] Feel test: can you hit a normal-sized button comfortably?
+
+  >>> NEXT SESSION: START HERE (M2 tuning) <<<
+  1. Reject "hand closing" as a tap: index AND middle both drop > ~60 %, or ring/little also curl
+     (real taps drop 13-50 %). Add a replay test from recording 22-24-22Z, 31.3-33.5 s.
+  2. Squeeze hysteresis: after the fist, reopening to a relaxed hand (mean curl ~0.8) should count,
+     not only the full "open" (0.95). Check the curls in the recording around 31.5 s.
+  3. Tap recovery: count a tap as done when the finger rebounds by >= half the dip from its
+     lowest point, instead of measuring against the pre-tap length (fixes merged two-finger taps).
+  4. Consider peak 0.10 (from 0.125) if steady-hand noise in both recordings stays under ~6 %.
+     Measure the noise first.
+  5. Turn recording 22-24-22Z into a second fixture (trim, round to 4 decimals, like the first).
+  6. Ask the owner: cursor feel (speed, jitter, stutter), left hand, false clicks while moving.
+  Recordings live in ~/Library/Application Support/Trace/recordings (not in git).
 
 
 M3 — GAZE AS INTENT
