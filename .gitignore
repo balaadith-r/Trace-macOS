@@ -23,3 +23,34 @@ build/
 
 # Claude Code local settings
 .claude/settings.local.json
+
+# Camera recordings / debug captures — privacy promise, never publish
+recordings/
+*.mov
+*.mp4
+
+# ── IMAGES & CAMERA DATA — NEVER COMMIT (privacy promise) ──
+# Any image could contain the owner's face, hands or room.
+# Only exception: app icon sources inside Assets/ (made by us, not the camera).
+*.png
+*.jpg
+*.jpeg
+*.heic
+*.heif
+*.gif
+*.tif
+*.tiff
+*.bmp
+*.webp
+*.raw
+*.dng
+*.yuv
+*.m4v
+*.avi
+*.mkv
+frames/
+captures/
+screenshots/
+snapshots/
+!Assets/**/*.png
+!Assets/**/*.icns

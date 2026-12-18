@@ -7,30 +7,40 @@ Context and decisions live in CLAUDE.md; gesture draft in GESTURES.md.
 M0 — PROJECT SETUP
 [x] git init + .gitignore, remote origin -> github.com/balaadith-r/Trace-macOS (owner pushes, not Claude)
 [?] Commit email: use the GitHub noreply address so the personal email isn't public
-[ ] Swift Package (Swift 6, macOS 14+), built with Command Line Tools (no Xcode needed yet)
-[ ] Script to wrap the build into Trace.app (Info.plist: camera usage text, LSUIElement = menu bar only)
-[ ] Self-signed code-signing certificate so Camera and Accessibility permissions survive rebuilds
-[ ] README stub with the privacy promise
+[x] Swift Package (Swift 6, macOS 14+), built with Command Line Tools (no Xcode needed yet)
+[x] test.sh (Swift Testing with the CLT framework paths, see CLAUDE.md)
+[x] Script to wrap the build into Trace.app (Info.plist: camera usage text, LSUIElement = menu bar only)
+[x] Self-signed code-signing certificate so Camera and Accessibility permissions survive rebuilds
+[x] README stub with the privacy promise
 
 
 M1 — PROTOTYPE: SEE THE HAND
-[ ] Camera capture (AVFoundation), low resolution
-[ ] Apple Vision hand pose: 21 points, left/right
-[ ] Debug window (stays in the app permanently, opened from the menu bar):
+[x] Camera capture (AVFoundation). Smallest full-view format on the MacBook Air camera is 1280×720 @ 30 fps
+[x] Apple Vision hand pose: 21 points, left/right
+[x] Debug window (stays in the app permanently, opened from the menu bar):
     - live camera view with hand points drawn on top
     - stats: fps, ms per frame, detection confidence, CPU/memory
     - grows with each milestone: recognized gesture, current state (Off/Idle/Watching/Active),
       face box + "looking at screen", gaze point, calibration values, log of rejected gestures
-[ ] Measure CPU / memory / energy in the leaning-back pose
-[ ] Check: is the hand in frame when leaning back with the hand near the chin?
+[x] Measure CPU / memory in the leaning-back pose (owner test, 2026-12-19)
+    Vision 12–13 ms/frame with one hand, 15–18 ms with two; 30 fps steady.
+    CPU ~38 % with no hand, 50–60 % with hands. Memory ~220 MB with no hand, ~265 MB with hands (stable).
+    Far over target. Expected for M1 (full rate, full 720p, live preview). Optimization is M4
+[x] Check: is the hand in frame when leaning back? YES: visible ~100 % during the test, both hands detected.
+    Findings to carry forward:
+    - LEFT hand sits at the frame edge most of the time (edge warning on ~80 % of left-hand samples);
+      the right hand rarely does. Calibration (M6) should check the left hand's position.
+    - Confidence: right hand 70–88 %, left hand 45–65 %. Gestures need to work at ~50 % confidence.
 
 
 M2 — CURSOR BASICS
 [ ] Accessibility permission + mouse events (CGEvent)
-[ ] Engage / disengage gesture (draft: point to engage, relax or open palm to exit)
-[ ] Relative, trackpad-like movement from a steady palm point, with acceleration
+[ ] Squeeze toggle (open -> tight fist -> open) for cursor mode + 5 s no-movement auto-off
+[ ] Relative, trackpad-like movement following the index fingertip (relaxed open hand), with acceleration
+[ ] Cursor rollback (~150 ms history) + freeze when a tap/pinch is recognized
 [ ] Smoothing (One Euro filter), tuned for jitter vs. lag
-[ ] Left click by pinch, with the cursor frozen when the pinch starts
+[ ] Left click = index tap (HIGH RISK: depth motion, 2D only), cursor frozen at tap start
+[ ] If the tap is unreliable: try MediaPipe's model (rough depth), then fall back to a pinch-tap
 [ ] Feel test: can you hit a normal-sized button comfortably?
 
 
@@ -64,10 +74,11 @@ M6 — CALIBRATION
 
 
 M7 — FULL GESTURE SET (v1)
-[?] Owner sends the new gesture list. Needed before M2 for engage + click; the rest before M7
-[?] Open-palm swipe left/right: desktops or browser back/forward?
-[ ] Right click, double click, drag, scroll (vertical + horizontal)
-[ ] Quick gestures: desktop swipes, Mission Control
+[x] Owner designed the gesture set (GESTURES.md, 2026-12-19)
+[ ] Right click (index + middle tap), double click (two index taps), drag (pinch and hold)
+[ ] One-finger swipe = one page per flick, aimed at the element under the gaze (free mode only); test on Shorts/Reels
+[ ] Palm-armed 4-finger swipe left/right = switch desktop (Ctrl + arrows)
+[ ] 3/4-finger swipe up = Mission Control (Ctrl + up), no palm arming
 [ ] Cooldowns + speed/distance thresholds
 
 

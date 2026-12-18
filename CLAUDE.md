@@ -12,7 +12,7 @@ It is a **secondary mouse for when you're leaning back in your chair** and don't
 
 ## Status
 
-- **Phase:** Development starting (2026-12-18). Task tracking is in [todo.txt](todo.txt).
+- **Phase:** Development. **M0 + M1 done (2026-12-19):** the app builds without Xcode, and the debug window shows live hand tracking. Next: M2 (cursor basics). Task tracking is in [todo.txt](todo.txt).
 - **Created:** 2026-12-17
 
 ## Dev Environment
@@ -20,13 +20,42 @@ It is a **secondary mouse for when you're leaning back in your chair** and don't
 - Owner's Mac: macOS 26.7, Swift 6.3, **Command Line Tools only (no Xcode)**. The SDK includes Vision, AVFoundation, SwiftUI, AppKit and Core ML.
 - Build with **Swift Package Manager**, and wrap the build into `Trace.app` with a script (Info.plist, signing).
 - Xcode is optional: install it only if Instruments or the Core ML performance report is needed.
+- **Tests run without Xcode** using **Swift Testing** (`import Testing`). XCTest is *not* available with Command Line Tools. Testing.framework is in the CLT but not found by default; `swift test` needs:
+  `-Xswiftc -F -Xswiftc $F -Xlinker -F -Xlinker $F -Xlinker -rpath -Xlinker $F -Xlinker -rpath -Xlinker $L`
+  with `F=/Library/Developer/CommandLineTools/Library/Developer/Frameworks` and `L=/Library/Developer/CommandLineTools/Library/Developer/usr/lib`. Wrap this in `test.sh`. (Verified 2026-12-19.)
+
+## Testing Strategy
+
+1. **Automated tests** (`./test.sh`): the pure logic, with no camera needed. Gesture recognition, smoothing filter, cursor rollback, state machine, accidental input rules.
+2. **Replay tests:** the debug window can record **landmark traces** (hand/face point coordinates over time, never images) to a file. Recorded gestures become test fixtures, so thresholds can be retuned without performing the gesture again. Hand-only traces may be committed; face traces stay local (`recordings/`).
+3. **Feel tests:** the owner, in the chair, with the debug window open. This can't be automated. The debug window writes a **text log** (recognized and rejected gestures, timings, CPU) that Claude can read afterwards.
+4. **Performance:** live CPU/memory in the debug window, plus Activity Monitor.
+5. No automated UI tests (those need Xcode). The menu bar UI is small enough to check by hand.
 
 ## Working Agreement
 
 - The owner does not write code. Claude does all design, implementation and maintenance.
 - So choose the stack on technical merit, not on what the owner already knows.
 - **Git:** public repo https://github.com/balaadith-r/Trace-macOS (remote `origin`, branch `main`).
-  **The owner pushes, Claude never pushes.** The owner pushes when a version feels solid. Claude commits locally only when asked.
+  **The owner commits and pushes; Claude does neither.** When a milestone is ready, Claude provides a commit message for the owner to use, **ending with the `Co-Authored-By: Claude …` line** (owner's choice: keep the co-author credit).
+
+## Keep Out of Git (the repo is public)
+
+> **HARD RULE (owner, 2026-12-19): nothing involving images ever goes to git.** No camera frames, screenshots, photos, videos or debug captures, under any name. `.gitignore` blocks every image and video extension. The **only** exception is app icon sources we create ourselves, in `Assets/`. The app itself never writes camera frames to disk at all. Landmark traces (numbers only) are allowed; face traces stay local.
+
+**Planning docs are public:** CLAUDE.md, GESTURES.md and todo.txt are committed. Keep them free of personal info: no email, real name, location or anything private about the owner beyond the project.
+
+Rule: whenever a new kind of file appears that shouldn't be public, add it to `.gitignore` **and** to this list in the same change. Before any commit, check `git status` for anything that looks private.
+
+| What | Why | .gitignore pattern |
+|------|-----|--------------------|
+| Build output, app bundles, release zips/DMGs | Generated; releases go on GitHub Releases, not in the repo | `.build/`, `build/`, `*.app`, `*.zip`, `*.dmg` |
+| SwiftPM/Xcode user state | Machine-specific | `.swiftpm/`, `xcuserdata/`, `DerivedData/`, `*.xcodeproj/` |
+| Signing certificates and keychains | **Secret**: anyone holding them could sign apps as "Trace" | `*.p12`, `*.cer`, `*.certSigningRequest`, `*.keychain-db` |
+| macOS junk | Noise | `.DS_Store` |
+| Claude Code local settings | Personal | `.claude/settings.local.json` |
+| **All images and video** (camera frames, screenshots, photos, recordings) | **Hard rule / privacy promise**: could show the owner's face, hands or room | every image/video extension, `recordings/`, `frames/`, `captures/`, `screenshots/`, `snapshots/`. Exception: `Assets/` icon sources |
+| Calibration data (future) | Personal body and gaze measurements | add when calibration storage exists (normally in `~/Library`, not the repo) |
 
 ## Primary Use Case
 
@@ -57,16 +86,23 @@ It is a **secondary mouse for when you're leaning back in your chair** and don't
 
 ## Gesture → Action Map
 
-Draft lives in [GESTURES.md](GESTURES.md): the interaction list, suggested gestures, rules against accidental input, and v1 scope. **Not final**: the owner will redesign the signs.
+The **owner's gesture set** (2026-12-19) lives in [GESTURES.md](GESTURES.md), with detection notes, conflicts, accidental input rules and fallbacks. Summary:
+- Squeeze (open → tight fist → open) toggles cursor mode
+- Cursor mode: index tap = left click, index + middle tap = right click, pinch and hold = drag
+- Free mode: one-finger swipe scrolls whatever you're looking at; palm then 4-finger swipe left/right switches desktop; 3/4-finger swipe up opens Mission Control
+- Biggest technical risk: **tap clicks are mostly depth motion**, which Apple Vision (2D) doesn't see directly. Test first in M2.
 
 ## Decisions
 
 | Date | Decision | Why |
 |------|----------|-----|
 | 2026-12-17 | Ship unsigned (no $99 Apple Developer account) | Zero cost; the audience is the owner and friends |
+| 2026-12-19 | Self-signed certificate "Trace Self-Signed" in the login keychain, **no backup** | If lost, make a new one; users re-grant permissions once, which the owner accepts |
 | 2026-12-17 | Leaning direction: native **Swift + Apple Vision** (pending the Windows question) | Lowest runtime cost on Mac: built-in models running on the Neural Engine, tiny binary, no bundled ML runtime |
 | 2026-12-17 | **Both hands supported**, mirrored | Hand-relative gestures work the same either way; swipe directions stay in screen space |
 | 2026-12-17 | **Two input modes**: cursor mode is switched on and off with a gesture; quick gestures (swipes etc.) are always on, with no switch | A cursor needs a clutch to avoid drift; one-shot gestures should be instant |
+| 2026-12-19 | **Gesture set designed by the owner** (see GESTURES.md). Dropped: zoom, browser back/forward, media, volume | Keep v1 small |
+| 2026-12-19 | **Scrolling targets the gaze**, not the cursor: a one-finger swipe in free mode scrolls the element being looked at | Fits the "gaze = where" principle; no cursor mode needed to scroll |
 | 2026-12-17 | On-screen indicator: undecided, revisit later | — |
 | 2026-12-17 | **macOS only.** Swift + Apple Vision confirmed | Windows testing would be slow and hardware varies; prove the concept on Mac first |
 | 2026-12-17 | **Gesture set deferred.** Owner designs the signs after we list the mouse interactions to cover | Gestures should be designed deliberately, not guessed |
@@ -149,7 +185,7 @@ Rejected: Electron (too heavy); Tauri with a web UI (it was only suggested becau
 
 - What macOS versions and chips do friends have? Confirm the macOS 14 minimum.
 - Performance gets tuned on an M5; we need an M1 tester as the low-end baseline.
-- Gesture set: list the mouse interactions first, then the owner designs the signs.
+- Gesture details still open: see the Open Questions at the end of GESTURES.md.
 
 ## Glossary
 
