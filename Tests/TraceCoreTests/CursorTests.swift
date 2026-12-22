@@ -29,7 +29,8 @@ import Testing
 
     @Test func boostRange() {
         let m = CursorMapper()
-        #expect(m.boost(for: 0) == 1)
+        #expect(m.boost(for: 0) == m.config.restGain)   // calm at rest
+        #expect(abs(m.boost(for: m.config.slowSpeed) - 1) < 1e-9)
         #expect(m.boost(for: 100) == m.config.maxBoost)
     }
 
@@ -143,6 +144,17 @@ import Testing
         #expect(d.clicks.first?.0 == .right)
     }
 
+    @Test func rightClickDoesNotStick() {
+        var d = Driver(screen: screen)
+        d.squeeze()
+        d.hold(SyntheticHand.make(), seconds: 1.0)
+        for middle in [-0.027, -0.012, -0.012] {
+            d.hold(SyntheticHand.make(indexShift: Vec2(x: 0, y: -0.027), middleShift: Vec2(x: 0, y: middle)), seconds: 0.1)
+            d.hold(SyntheticHand.make(), seconds: 0.8)
+        }
+        #expect(d.clicks.map(\.0) == [.right, .left, .left])
+    }
+
     @Test func twoQuickTapsAreADoubleClick() {
         var d = Driver(screen: screen)
         d.squeeze()
@@ -172,6 +184,29 @@ import Testing
         }
         d.hold(SyntheticHand.make(), seconds: 0.2)
         #expect(!d.engine.cursorMode)
+        #expect(d.clicks.isEmpty)
+    }
+
+    @Test func handClosingIsNotARightClick() {
+        // Closes and reopens too slowly to count as a squeeze.
+        var d = Driver(screen: screen)
+        d.squeeze()
+        d.hold(SyntheticHand.make(), seconds: 1.0)
+        for ext in [0.8, 0.47, 0.3, 0.3, 0.3, 0.3, 0.3, 0.47, 0.53, 0.53, 0.53] {
+            d.frame([SyntheticHand.make(extension: ext)])
+        }
+        #expect(d.clicks.isEmpty)
+    }
+
+    @Test func fingerLookingShorterWhileTheHandMovesIsNotAClick() {
+        var d = Driver(screen: screen)
+        d.squeeze()
+        d.hold(SyntheticHand.make(), seconds: 1.0)
+        // Fast sideways sweep with a small dip in the finger's apparent length.
+        for i in 0..<30 {
+            let dip = (12...15).contains(i) ? -0.012 : 0
+            d.frame([SyntheticHand.make(center: CGPoint(x: 0.5 - Double(i) * 0.008, y: 0.5), indexShift: Vec2(x: 0, y: dip))])
+        }
         #expect(d.clicks.isEmpty)
     }
 

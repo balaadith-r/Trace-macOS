@@ -8,10 +8,13 @@ enum SyntheticHand {
     static func make(center: CGPoint = CGPoint(x: 0.5, y: 0.5), size: Double = 0.1,
                      extension ext: Double = 1.0,
                      indexShift: Vec2 = .zero, middleShift: Vec2 = .zero,
-                     side: HandSide = .right, confidence: Double = 0.9) -> HandObservation {
+                     side: HandSide = .right, confidence: Double = 0.9,
+                     palmToCamera: Bool = true) -> HandObservation {
         let cx = Double(center.x), cy = Double(center.y)
         let wrist = Vec2(x: cx, y: cy - 0.6 * size)
-        let knuckleX: [Finger: Double] = [.index: -0.3, .middle: -0.1, .ring: 0.1, .little: 0.3]
+        // Unmirrored image, fingers up, palm to the camera: a right hand's index is on the right.
+        let m = (side == .left) == palmToCamera ? -1.0 : 1.0
+        let knuckleX: [Finger: Double] = [.index: 0.3 * m, .middle: 0.1 * m, .ring: -0.1 * m, .little: -0.3 * m]
         var knuckles: [Finger: Vec2] = [:]
         for (f, dx) in knuckleX { knuckles[f] = Vec2(x: cx + dx * size, y: cy + 0.4 * size) }
         let palm = ([wrist] + Finger.allCases.map { knuckles[$0]! }).reduce(.zero, +) / 5
@@ -32,7 +35,8 @@ enum SyntheticHand {
             if f == .index { tip = tip + indexShift }
             if f == .middle { tip = tip + middleShift }
             put(f.mcp, k)
-            put(pips[f]!.0, k + (tip - k) * 0.4)
+            // In a real fist the middle joints fold in next to the palm.
+            put(pips[f]!.0, palm + (k + Vec2(x: 0, y: 0.36 * size) - palm) * (0.25 + 0.75 * ext))
             put(pips[f]!.1, k + (tip - k) * 0.7)
             put(f.tip, tip)
         }

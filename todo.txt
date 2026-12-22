@@ -4,6 +4,26 @@ Legend: [ ] todo   [~] in progress   [x] done   [?] needs owner decision
 Context and decisions live in CLAUDE.md; gesture draft in GESTURES.md.
 
 
+ROADMAP v2 (approved by owner 2026-12-19; replaces the M3→M9 order below)
+Goal: reach a version the owner actually uses daily ("v0.1 usable") as early as possible,
+then add gaze and polish on top of real usage.
+
+  1. Training ground v1           labeled data for every gesture + "nothing" (see CLAUDE.md)
+  2. M2 tuning with that data      false right clicks, merged taps, gentle taps
+  3. Cheap accident filters        [keyboard done, trackpad open] ignore gestures for ~2 s after input
+                                   (pulled forward from M3: tiny effort, big drop in false clicks)
+  4. Scroll swipe (one page/flick) the #1 "lazy" action (Shorts/Reels). First version scrolls
+                                   whatever is under the cursor; gaze targeting comes later (M8)
+  5. Quick CPU wins                no hand for 1 s -> process ~5 fps instead of 30; downscale
+                                   frames before Vision. Target: idle under 10 % (full M4 later)
+  6. Run without the debug window  menu bar toggle; debug window optional
+  => v0.1 USABLE: squeeze, move, click, right/double click, scroll, low idle CPU, accident filters
+  7. M3 gaze-as-intent, then M4 power states, M5 settings, M6 calibration (= training ground,
+     simplified), M7 remaining gestures, M8 gaze "where", M9 release
+
+Working method: every bug or miss becomes a recorded fixture + replay test before it's fixed.
+
+
 M0 — PROJECT SETUP
 [x] git init + .gitignore, remote origin -> github.com/balaadith-r/Trace-macOS (owner pushes, not Claude)
 [?] Commit email: use the GitHub noreply address so the personal email isn't public
@@ -61,17 +81,41 @@ M2 — CURSOR BASICS
     ? cursor feel and left hand: no verbal feedback yet; ask the owner
 [ ] Feel test: can you hit a normal-sized button comfortably?
 
-  >>> NEXT SESSION: START HERE (M2 tuning) <<<
-  1. Reject "hand closing" as a tap: index AND middle both drop > ~60 %, or ring/little also curl
-     (real taps drop 13-50 %). Add a replay test from recording 22-24-22Z, 31.3-33.5 s.
-  2. Squeeze hysteresis: after the fist, reopening to a relaxed hand (mean curl ~0.8) should count,
-     not only the full "open" (0.95). Check the curls in the recording around 31.5 s.
-  3. Tap recovery: count a tap as done when the finger rebounds by >= half the dip from its
-     lowest point, instead of measuring against the pre-tap length (fixes merged two-finger taps).
-  4. Consider peak 0.10 (from 0.125) if steady-hand noise in both recordings stays under ~6 %.
-     Measure the noise first.
-  5. Turn recording 22-24-22Z into a second fixture (trim, round to 4 decimals, like the first).
-  6. Ask the owner: cursor feel (speed, jitter, stutter), left hand, false clicks while moving.
+  >>> NEXT SESSION: START HERE <<<
+  [x] Locked-finger cursor (owner's idea, 2026-12-21): the hand moves the cursor (incl. wrist pivot),
+      finger-only motion is ignored unless very slow (HandMotion.swift). Replay: 79 % less cursor travel
+      while tapping, 91 % of real movement kept, same clicks detected
+  [x] TRAINING GROUND v1 (2026-12-21): menu > Training Ground. Prompted takes for left/right/double click
+      and squeeze, 30 s "nothing" takes, instant score, saved in recordings/training/<gesture>/
+  [x] Owner: locked-finger cursor feels better live; clicks still jittery. Recorded 6 takes
+      (3 left click, 2 squeeze, 1 move the cursor)
+  [x] Tuned on the takes (2026-12-21), 4 of them now replay tests (Fixtures/take-*.jsonl):
+      - jitter: the "possible tap" freeze fired 11x in 30 s of plain movement -> now 1x
+      - false clicks while moving 2 -> 0 (the finger must out-move the hand)
+      - squeeze 0/10 -> 9/10 in take 1 (relaxed hand counts as open: 0.95 -> 0.55)
+      - closing the hand can't right-click ("hand closing"); calmer cursor at rest (restGain 0.4)
+      - squeeze take 2 stays 0/10: hand rested half-closed, squeezes too small to tell from resting
+  [x] "Is this movement real?" rules (2026-12-21): tracker slips (palm not moving as one solid piece,
+      impossible speed jumps) are skipped; the cursor rests until movement is consistent
+      (SteadyPointer). Still hand: 452 px of wandering in 15 s -> 16 px. ~6 ms more lag
+  [x] "Is it meant for Trace?" rules (2026-12-21): head toward the screen, palm toward the camera,
+      not typing in the last 1.5 s. Otherwise gestures are ignored (Intent.swift)
+  [x] Learning from the training ground (2026-12-21): small squeezes 0/10 -> 10/10 (new signal: middle
+      finger joints + fingertips, relative to a moment ago); tiny taps learned per person. All takes:
+      72 -> 75 of 80, same on unseen repetitions, no gain yet on whole unseen sessions (72 vs 72)
+  [ ] Learn the head angle limit too (takes store the head angles; the learner replays only the verdict)
+  [x] Right click stuck (2026-12-21): left taps dragged the still-extended middle finger along and
+      counted as right clicks. Now it must move >= 70 % as far as the index finger
+  [ ] Feel test 3 (owner): still cursor, click feel, slow aiming (sticky?), squeeze ignored when
+      looking away / palm toward you, NOT ignored when it should work
+  [ ] Check the head angle limits (32 deg) and palm rule on real data: takes "Looking away" and
+      "Palm toward you". Vision may mislabel left/right when it sees the back of the hand
+  [ ] MISSING takes: resting, touching face, typing, talking, looking away, palm toward you,
+      right click, double click, left hand
+  [ ] External monitor: the head turns away from the camera there; needs its own direction (calibration)
+
+  M2 tuning list from 2026-12-19: hand closing, relaxed squeeze, tap recovery, tap peak (now 0.11)
+  and the second fixture are all done (see above). Two-finger taps still need right click takes.
   Recordings live in ~/Library/Application Support/Trace/recordings (not in git).
 
 

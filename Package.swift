@@ -19,6 +19,7 @@ let package = Package(
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
 
-        .testTarget(name: "TraceCoreTests", dependencies: ["TraceCore"]),
+        .testTarget(name: "TraceCoreTests", dependencies: ["TraceCore"],
+            exclude: ["Fixtures"]),
     ]
 )

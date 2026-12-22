@@ -31,6 +31,16 @@ public enum Finger: String, CaseIterable, Sendable, Codable {
         }
     }
 
+    /// The middle joint (PIP).
+    public var middle: HandJoint {
+        switch self {
+        case .index: return .indexPIP
+        case .middle: return .middlePIP
+        case .ring: return .ringPIP
+        case .little: return .littlePIP
+        }
+    }
+
     public var tip: HandJoint {
         switch self {
         case .index: return .indexTip
@@ -50,8 +60,12 @@ public struct HandPoseFeatures: Sendable, Equatable {
     public var palmCenter: Vec2
     public var tips: [Finger: Vec2]
     public var knuckles: [Finger: Vec2]
+    /// Middle joints. Some may be missing.
+    public var middles: [Finger: Vec2]
 
-    public init(scale: Double, wrist: Vec2, palmCenter: Vec2, tips: [Finger: Vec2], knuckles: [Finger: Vec2]) {
+    public init(scale: Double, wrist: Vec2, palmCenter: Vec2, tips: [Finger: Vec2], knuckles: [Finger: Vec2],
+                middles: [Finger: Vec2] = [:]) {
+        self.middles = middles
         self.scale = scale
         self.wrist = wrist
         self.palmCenter = palmCenter
@@ -81,7 +95,22 @@ public struct HandPoseFeatures: Sendable, Equatable {
 
         let palmPoints = [wrist] + Finger.allCases.compactMap { knuckles[$0] }
         let palmCenter = palmPoints.reduce(Vec2.zero, +) / Double(palmPoints.count)
-        self.init(scale: scale, wrist: wrist, palmCenter: palmCenter, tips: tips, knuckles: knuckles)
+        self.init(scale: scale, wrist: wrist, palmCenter: palmCenter, tips: tips, knuckles: knuckles,
+                  middles: Dictionary(uniqueKeysWithValues: Finger.allCases.compactMap { f in v(f.middle).map { (f, $0) } }))
+    }
+
+    /// Which side of the hand the camera sees: about +0.6 with the palm toward the
+    /// camera, 0 edge-on, about -0.6 with the back of the hand toward it.
+    /// Works because index → little runs the other way round when the hand is turned.
+    public func palmFacing(side: HandSide) -> Double {
+        guard let index = knuckles[.index], let little = knuckles[.little] else { return 0 }
+        let a = index - wrist, b = little - wrist
+        let turn = (a.x * b.y - a.y * b.x) / (scale * scale)
+        switch side {
+        case .right: return turn
+        case .left: return -turn
+        case .unknown: return abs(turn)      // can't tell: don't block
+        }
     }
 
     /// Fingertip distance from the palm center, in palm lengths.
@@ -89,6 +118,13 @@ public struct HandPoseFeatures: Sendable, Equatable {
     public func curl(_ finger: Finger) -> Double {
         guard let tip = tips[finger] else { return 0 }
         return (tip - palmCenter).length / scale
+    }
+
+    /// How far the ring and little finger's middle joints stick out from the palm
+    /// center, in palm lengths: the clearest sign of open hand vs. fist.
+    public var foldedJointSpread: Double? {
+        guard let ring = middles[.ring], let little = middles[.little] else { return nil }
+        return ((ring - palmCenter).length + (little - palmCenter).length) / 2 / scale
     }
 
     public var meanCurl: Double {

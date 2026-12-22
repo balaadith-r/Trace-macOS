@@ -14,16 +14,23 @@ public struct TapDetector: Sendable {
     public struct Config: Sendable, Equatable {
         /// Relative length drop where a possible tap starts (the cursor freezes).
         public var onset = 0.08
-        /// Relative drop needed for a real tap. Owner's taps: 13–90 %;
-        /// a steady hand's jitter stays under ~11 %.
-        public var peak = 0.125
+        /// Relative drop needed for a real tap (owner's taps: 11–90 %). Together with
+        /// `minFingerSpeed`, which jitter and hand movement don't reach.
+        public var peak = 0.11
         /// Back within this relative drop = the finger has recovered…
         public var release = 0.06
         /// …or it has regained this share of the dip. After a hard tap the
         /// finger often settles a little shorter than before.
         public var recoveredShare = 0.6
+        /// …or it has come at least this much of the way back and stopped moving:
+        /// the finger simply rests somewhere new.
+        public var settledShare = 0.4
+        /// Only this soon: a finger that comes back later was relaxing, not tapping (s).
+        public var settledWithin = 0.3
+        /// "Stopped moving": its length changed less than this over the last 3 frames.
+        public var steadyRange = 0.03
         public var minDuration = 0.03
-        public var maxDuration = 0.35
+        public var maxDuration = 0.45
         /// How far back the "resting length" reference looks (the last 2 frames
         /// at 30 fps). Short on purpose: a real tap drops ≥ 8 % between frames;
         /// a slow drift (~3 % per frame) never does.
@@ -33,8 +40,21 @@ public struct TapDetector: Sendable {
         public var minExtendedLength = 0.35
         /// Middle-finger drop ≥ this × `peak` (and extended) = two-finger tap.
         public var twoFingerFactor = 0.8
+        /// …and it must move about as much as the index finger. An extended middle
+        /// finger gets dragged along by a left tap (a third to 60 % as far), most of
+        /// all right after a right click, when it's still out.
+        public var middleShare = 0.7
         /// The wrist may move at most this far (palm lengths) during a tap.
         public var maxWristTravel = 0.35
+        /// The finger itself must reach this speed relative to the hand (palm
+        /// lengths/s)…
+        public var minFingerSpeed = 1.0
+        /// …and beat the hand's own speed by this factor. Fast hand movement also
+        /// makes the finger look shorter, but then the hand is what's moving.
+        public var fingerOverHand = 1.4
+        /// Ring and little curling in by more than this (palm lengths) means the
+        /// whole hand is closing: a squeeze, not a tap.
+        public var maxOtherFingersCurl = 0.25
 
         public init() {}
     }
@@ -57,6 +77,8 @@ public struct TapDetector: Sendable {
         case tooSmall = "too small"
         case glitch = "too short (glitch)"
         case handMoved = "hand moved"
+        case movingCursor = "moving the cursor"
+        case handClosing = "hand closing"
         /// Set by CursorEngine: the squeeze reached its fist stage during the tap.
         case partOfSqueeze = "part of a squeeze"
     }
@@ -80,6 +102,7 @@ public struct TapDetector: Sendable {
         var time: Double
         var index: Double
         var middle: Double
+        var others: Double
     }
 
     private struct Candidate: Sendable {
@@ -91,6 +114,13 @@ public struct TapDetector: Sendable {
         var middlePeak = 0.0
         var wristStart: Vec2
         var maxWristTravel = 0.0
+        var peakFingerSpeed = 0.0
+        var peakHandSpeed = 0.0
+        /// Average curl of ring and little when the candidate started, and its lowest since.
+        var othersStart: Double
+        var othersLowest: Double
+        /// The last few index lengths.
+        var recent: [Double] = []
     }
 
     public var config: Config
@@ -106,14 +136,19 @@ public struct TapDetector: Sendable {
         candidate = nil
     }
 
-    public mutating func update(_ features: HandPoseFeatures?, at t: Double) -> Output {
+    /// - Parameters:
+    ///   - fingerSpeed: how fast the index finger moves relative to the hand (see `HandMotion`).
+    ///   - handSpeed: how fast the hand carries it.
+    public mutating func update(_ features: HandPoseFeatures?, fingerSpeed: Double = .infinity,
+                                handSpeed: Double = 0, at t: Double) -> Output {
         guard let features else {
             reset()
             return Output()
         }
         let index = features.offset(.index).length
         let middle = features.offset(.middle).length
-        defer { remember(Sample(time: t, index: index, middle: middle)) }
+        let others = (features.curl(.ring) + features.curl(.little)) / 2
+        defer { remember(Sample(time: t, index: index, middle: middle, others: others)) }
 
         var out = Output()
 
@@ -127,7 +162,9 @@ public struct TapDetector: Sendable {
                                       indexReference: ref.index.length, middleReference: ref.middle,
                                       indexPeak: out.indexDrop,
                                       middlePeak: ref.middle >= config.minExtendedLength ? out.middleDrop : 0,
-                                      wristStart: features.wrist)
+                                      wristStart: features.wrist,
+                                      peakFingerSpeed: fingerSpeed, peakHandSpeed: handSpeed,
+                                      othersStart: max(ref.others, others), othersLowest: others)
                 out.inProgress = true
                 out.onsetTime = ref.index.time
             }
@@ -139,6 +176,9 @@ public struct TapDetector: Sendable {
         c.indexPeak = max(c.indexPeak, out.indexDrop)
         if c.middleReference >= config.minExtendedLength { c.middlePeak = max(c.middlePeak, out.middleDrop) }
         c.maxWristTravel = max(c.maxWristTravel, (features.wrist - c.wristStart).length / features.scale)
+        c.peakFingerSpeed = max(c.peakFingerSpeed, fingerSpeed)
+        c.peakHandSpeed = max(c.peakHandSpeed, handSpeed)
+        c.othersLowest = min(c.othersLowest, others)
         let duration = t - c.onsetTime
 
         if t - c.startTime > config.maxDuration {
@@ -148,7 +188,19 @@ public struct TapDetector: Sendable {
             return out
         }
 
+        c.recent = c.recent.suffix(2) + [index]
+        let steady = c.recent.count == 3
+            && (c.recent.max()! - c.recent.min()!) / c.indexReference < config.steadyRange
+        if steady, c.indexPeak < config.peak || c.peakFingerSpeed < config.minFingerSpeed {
+            // Only drifted to a new pose. Let go, so it can't hide a real tap that follows.
+            out.rejection = (.tooSmall, c.indexPeak, duration)
+            candidate = nil
+            history.removeAll()
+            return out
+        }
+
         let recovered = out.indexDrop <= max(config.release, c.indexPeak * (1 - config.recoveredShare))
+            || (steady && duration <= config.settledWithin && out.indexDrop <= c.indexPeak * (1 - config.settledShare))
         guard recovered else {
             candidate = c
             out.inProgress = true
@@ -163,8 +215,14 @@ public struct TapDetector: Sendable {
             out.rejection = (.glitch, c.indexPeak, duration)
         } else if c.maxWristTravel > config.maxWristTravel {
             out.rejection = (.handMoved, c.indexPeak, duration)
+        } else if c.othersStart - c.othersLowest > config.maxOtherFingersCurl {
+            out.rejection = (.handClosing, c.indexPeak, duration)
+        } else if c.peakFingerSpeed < config.minFingerSpeed
+                    || c.peakFingerSpeed < c.peakHandSpeed * config.fingerOverHand {
+            out.rejection = (.movingCursor, c.indexPeak, duration)
         } else {
             let twoFinger = c.middlePeak >= config.twoFingerFactor * config.peak
+                && c.middlePeak >= config.middleShare * c.indexPeak
             out.tap = Tap(kind: twoFinger ? .indexAndMiddle : .index, onsetTime: c.onsetTime,
                           duration: duration, indexPeak: c.indexPeak, middlePeak: c.middlePeak)
         }
@@ -172,11 +230,11 @@ public struct TapDetector: Sendable {
     }
 
     /// Longest index length (with its time) and longest middle length in the reference window.
-    private func reference(at t: Double) -> (index: (length: Double, time: Double), middle: Double)? {
+    private func reference(at t: Double) -> (index: (length: Double, time: Double), middle: Double, others: Double)? {
         let window = history.filter { $0.time >= t - config.referenceWindow }
         guard let longest = window.max(by: { $0.index < $1.index }) else { return nil }
         let middle = window.map(\.middle).max() ?? 0
-        return ((longest.index, longest.time), middle)
+        return ((longest.index, longest.time), middle, window.map(\.others).max() ?? 0)
     }
 
     private mutating func remember(_ sample: Sample) {

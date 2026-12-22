@@ -12,9 +12,14 @@ struct DebugSnapshot: Sendable {
     var handPresence: Double
     var nearEdge: Bool
     var cursor: CursorEngine.Diagnostics
+    /// The limits in use, learned or standard.
+    var config: CursorEngine.Config
+    var face: HeadPose?
+    var attention: AttentionJudge.State
     var accessibilityGranted: Bool
     var recordingFrames: Int?
     var recordingFile: String?
+    var training: TrainingStatus?
 }
 
 @MainActor
@@ -41,6 +46,10 @@ final class DebugModel {
     var cursor = CursorEngine.Diagnostics()
     var accessibilityGranted = AccessibilityPermission.isGranted
     var recentGestures: [String] = []
+    var face: HeadPose?
+    var attention = AttentionJudge.State.noFace
+    private(set) var onlyWhenLooking: Bool
+    var config = CursorEngine.Config()
     var recordingFrames: Int?
     var recordingFile: String?
     private(set) var mouseControl = false
@@ -57,6 +66,7 @@ final class DebugModel {
     init(settings: ControlSettings) {
         self.settings = settings
         sensitivity = settings.sensitivity
+        onlyWhenLooking = settings.onlyWhenLooking
     }
 
     func apply(_ s: DebugSnapshot) {
@@ -67,6 +77,9 @@ final class DebugModel {
         handPresence = s.handPresence
         nearEdge = s.nearEdge
         cursor = s.cursor
+        if config != s.config { config = s.config }
+        face = s.face
+        attention = s.attention
         accessibilityGranted = s.accessibilityGranted
         recordingFrames = s.recordingFrames
         recordingFile = s.recordingFile
@@ -87,6 +100,11 @@ final class DebugModel {
     func setSensitivity(_ value: Double) {
         sensitivity = value
         settings.sensitivity = value
+    }
+
+    func setOnlyWhenLooking(_ on: Bool) {
+        onlyWhenLooking = on
+        settings.onlyWhenLooking = on
     }
 
     func setRecording(_ on: Bool) {
@@ -110,11 +128,13 @@ final class DebugModel {
     var summaryLine: String {
         let handText = hands.isEmpty ? "none"
             : hands.map { "\($0.chirality.rawValue)(\(Int($0.averageConfidence * 100))%)" }.joined(separator: ",")
+        let headText = face.map { String(format: "%.0f/%.0f°", $0.yaw * 180 / .pi, $0.pitch * 180 / .pi) } ?? "-"
+        let palmText = cursor.palmFacing.map { String(format: "%.2f", $0) } ?? "-"
         return String(
-            format: "stats fps=%.1f tracker=%.1fms hands=%@ visible5s=%d%% edge=%@ mode=%@ control=%@ cpu=%.1f%% mem=%.0fMB",
+            format: "stats fps=%.1f tracker=%.1fms hands=%@ visible5s=%d%% edge=%@ mode=%@ control=%@ cpu=%.1f%% mem=%.0fMB head=%@ %@ palm=%@",
             fps, trackerMs, handText, Int(handPresence * 100), nearEdge ? "yes" : "no",
             cursor.cursorMode ? "cursor" : "free", mouseControl ? (accessibilityGranted ? "live" : "no-permission") : "dry",
-            cpuPercent, memoryMB
+            cpuPercent, memoryMB, headText, attention.rawValue, palmText
         )
     }
 }

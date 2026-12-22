@@ -13,6 +13,9 @@ public struct CursorMapper: Sendable {
         /// Speeds (palm lengths per second) where acceleration starts and maxes out.
         public var slowSpeed = 0.15
         public var fastSpeed = 1.5
+        /// Gain at a standstill, rising to 1 at `slowSpeed`: calms hand tremor and
+        /// makes fine aiming more precise.
+        public var restGain = 0.4
 
         public init() {}
     }
@@ -34,7 +37,9 @@ public struct CursorMapper: Sendable {
     /// The camera faces the user, so left and right are swapped in the image
     /// (x is flipped). Up is still up in the image, but screen y grows
     /// downward, so y is flipped too.
-    public mutating func delta(tip: Vec2, scale: Double, at time: Double) -> CGVector {
+    /// - Parameter handSpeed: the hand's real speed (palm lengths/s), for the
+    ///   acceleration. Nil = work it out from `tip`.
+    public mutating func delta(tip: Vec2, scale: Double, handSpeed: Double? = nil, at time: Double) -> CGVector {
         defer {
             lastTip = tip
             lastTime = time
@@ -43,13 +48,16 @@ public struct CursorMapper: Sendable {
             return .zero
         }
         let move = (tip - previous) / scale          // palm lengths
-        let speed = move.length / (time - previousTime)
+        let speed = handSpeed ?? move.length / (time - previousTime)
         let gain = config.baseGain * config.sensitivity * boost(for: speed)
         return CGVector(dx: -move.x * gain, dy: -move.y * gain)
     }
 
-    /// 1 at slow speeds, rising smoothly to `maxBoost` at fast speeds.
+    /// `restGain` at a standstill, 1 at `slowSpeed`, rising smoothly to `maxBoost` at fast speeds.
     public func boost(for speed: Double) -> Double {
+        if speed < config.slowSpeed, config.slowSpeed > 0 {
+            return config.restGain + (1 - config.restGain) * max(speed, 0) / config.slowSpeed
+        }
         let span = config.fastSpeed - config.slowSpeed
         guard span > 0 else { return 1 }
         let t = min(max((speed - config.slowSpeed) / span, 0), 1)

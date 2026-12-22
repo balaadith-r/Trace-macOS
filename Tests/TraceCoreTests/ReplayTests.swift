@@ -80,4 +80,33 @@ enum Recording {
         #expect(left >= 10)
         #expect(right == 0)
     }
+
+    /// Cursor travel (pixels) per time span, with cursor mode forced on by the recording's own squeeze.
+    private func travel(_ name: String, spans: [ClosedRange<Double>]) throws -> [Double] {
+        var engine = CursorEngine()
+        engine.config.autoOffWhenStill = 1000
+        var cursor = CGPoint(x: 50_000, y: 50_000)
+        var totals = [Double](repeating: 0, count: spans.count)
+        for frame in try Recording.load(name) {
+            let out = engine.update(hands: frame.hands, aspectRatio: frame.aspectRatio, cursor: cursor,
+                                    screenBounds: CGRect(x: 0, y: 0, width: 100_000, height: 100_000), at: frame.t)
+            for case .moveTo(let p) in out.actions {
+                for (i, span) in spans.enumerated() where span.contains(frame.t) {
+                    totals[i] += hypot(p.x - cursor.x, p.y - cursor.y)
+                }
+                cursor = p
+            }
+        }
+        return totals
+    }
+
+    @Test func cursorFollowsTheHandNotTheTappingFinger() throws {
+        let tapping = try travel(fixture, spans: [7.3...12.2])[0]
+        let second = try travel("right-hand-move-tap-fist.jsonl", spans: [3.0...6.0, 20.0...25.0])
+        print("replay travel px: tapping \(Int(tapping)), moving \(Int(second[0])), tapping (2nd) \(Int(second[1]))")
+        // Following the raw fingertip gave 1207 / 9196 / 2826 px on the same spans (2026-12-21).
+        #expect(tapping < 200)
+        #expect(second[1] < 700)
+        #expect(second[0] > 7500, "real movement must not get lost")
+    }
 }

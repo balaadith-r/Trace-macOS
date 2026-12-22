@@ -38,6 +38,8 @@ private struct StatsPanel: View {
             VStack(alignment: .leading, spacing: 16) {
                 CursorSection(model: model)
                 Divider()
+                IntentSection(model: model)
+                Divider()
                 TrackingSection(model: model)
                 Divider()
                 RecordingSection(model: model)
@@ -91,12 +93,16 @@ private struct CursorSection: View {
             DebugRow("Squeeze", model.cursor.squeezePhase.isEmpty ? "—" : model.cursor.squeezePhase)
             DebugRow("Hand in control", model.cursor.controllingSide.map { HandOverlay.label(for: $0).capitalized } ?? "—")
 
-            CurlBars(curls: model.cursor.curls)
+            MeterBar(label: "Closing", value: model.cursor.squeezeClosed, maxValue: 1,
+                     onset: model.config.squeeze.dip / 2, peak: model.config.squeeze.dip)
 
-            DropBar(label: "Index tap", value: model.cursor.indexDrop)
-            DropBar(label: "Middle tap", value: model.cursor.middleDrop)
-            DebugRow("Cursor", model.cursor.frozen ? "frozen (possible tap)" : "following finger",
-                     color: model.cursor.frozen ? .orange : .primary)
+            MeterBar(label: "Index tap", value: model.cursor.indexDrop,
+                     onset: model.config.tap.onset, peak: model.config.smallTapPeak ?? model.config.tap.peak)
+            MeterBar(label: "Middle tap", value: model.cursor.middleDrop,
+                     onset: model.config.tap.onset, peak: model.config.tap.peak)
+            DebugRow("Cursor", cursorState,
+                     color: model.cursor.frozen || !model.cursor.fingerLocked ? .orange : .primary)
+            DebugRow("Hand / finger speed", String(format: "%.1f / %.1f", model.cursor.carrySpeed, model.cursor.fingerSpeed))
 
             HStack {
                 Text("Sensitivity").foregroundStyle(.secondary)
@@ -115,50 +121,54 @@ private struct CursorSection: View {
             }
         }
     }
-}
 
-/// Finger curl, with the fist and open thresholds marked.
-private struct CurlBars: View {
-    let curls: [Finger: Double]
-    private let maxValue = 1.6
-    private let fist = SqueezeDetector.Config().fistThreshold
-    private let open = SqueezeDetector.Config().openThreshold
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(String(format: "Finger curl (fist < %.2f, open avg > %.2f)", fist, open))
-                .font(.caption).foregroundStyle(.secondary)
-            ForEach(Finger.allCases, id: \.self) { finger in
-                let value = curls[finger] ?? 0
-                HStack(spacing: 6) {
-                    Text(finger.rawValue.prefix(1).uppercased()).font(.caption.monospaced()).frame(width: 10)
-                    GeometryReader { geo in
-                        ZStack(alignment: .leading) {
-                            Capsule().fill(.quaternary)
-                            Capsule().fill(value < fist ? Color.red : (value > open ? .green : .yellow))
-                                .frame(width: geo.size.width * min(value / maxValue, 1))
-                            Rectangle().fill(.primary.opacity(0.6)).frame(width: 1)
-                                .offset(x: geo.size.width * fist / maxValue)
-                            Rectangle().fill(.primary.opacity(0.6)).frame(width: 1)
-                                .offset(x: geo.size.width * open / maxValue)
-                        }
-                    }
-                    .frame(height: 6)
-                    Text(String(format: "%.2f", value)).font(.caption.monospacedDigit()).frame(width: 34, alignment: .trailing)
-                }
-            }
-        }
+    private var cursorState: String {
+        if model.cursor.frozen { return "frozen (possible tap)" }
+        if !model.cursor.fingerLocked { return "holding (finger moving alone)" }
+        return model.cursor.moving ? "following hand" : "resting (jitter ignored)"
     }
 }
 
-/// How much shorter the finger looks than a moment ago (a tap points it at the
-/// camera), with the tap thresholds marked.
-private struct DropBar: View {
+// MARK: - Is it meant for Trace?
+
+private struct IntentSection: View {
+    let model: DebugModel
+
+    var body: some View {
+        DebugSection("Is it meant for Trace?") {
+            Toggle("Only when I'm looking at the screen", isOn: Binding(get: { model.onlyWhenLooking },
+                                                                       set: { model.setOnlyWhenLooking($0) }))
+                .toggleStyle(.switch)
+                .controlSize(.small)
+            DebugRow("Looking at screen", model.attention == .looking ? "yes" : model.attention.rawValue,
+                     color: model.attention == .looking ? .green : .orange)
+            DebugRow("Head turn / tilt", model.face.map {
+                String(format: "%.0f° / %.0f°", $0.yaw * 180 / .pi, $0.pitch * 180 / .pi)
+            } ?? "—")
+            DebugRow("Palm", palmText, color: (model.cursor.palmFacing ?? 0) >= limit ? .green : .orange)
+            DebugRow("Gestures", model.cursor.ignoring.map { "ignored: \($0)" } ?? "accepted",
+                     color: model.cursor.ignoring == nil ? .green : .orange)
+        }
+    }
+
+    private var limit: Double { model.config.minPalmFacing }
+
+    private var palmText: String {
+        guard let facing = model.cursor.palmFacing else { return "—" }
+        let name = facing >= limit ? "facing camera" : (facing > -limit ? "edge-on" : "facing you")
+        return String(format: "%@ (%.2f)", name, facing)
+    }
+}
+
+/// How far a gesture has got: how much shorter a finger looks than a moment ago (a
+/// tap points it at the camera), or how far the hand has closed. The marks show
+/// where it starts to count and where it's enough.
+private struct MeterBar: View {
     let label: String
     let value: Double
-    private let maxValue = 0.4
-    private let onset = TapDetector.Config().onset
-    private let peak = TapDetector.Config().peak
+    var maxValue = 0.4
+    let onset: Double
+    let peak: Double
 
     var body: some View {
         HStack(spacing: 6) {

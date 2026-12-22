@@ -12,7 +12,8 @@ It is a **secondary mouse for when you're leaning back in your chair** and don't
 
 ## Status
 
-- **Phase:** Development. **M0 + M1 done (2026-12-19):** the app builds without Xcode, and the debug window shows live hand tracking. **M2 (cursor basics) built, in tuning (2026-12-19):** squeeze, fingertip cursor, tap clicks work live; open issues and the next-session plan are under M2 in [todo.txt](todo.txt).
+- **Roadmap v2 (approved 2026-12-19):** reach "v0.1 usable" first (training ground → M2 tuning → input filter → scroll swipe → CPU wins → no debug window needed), then gaze and the rest. See the top of todo.txt.
+- **Phase:** Development. **M0 + M1 done (2026-12-19):** the app builds without Xcode, and the debug window shows live hand tracking. **M2 (cursor basics) built, in tuning (2026-12-19):** squeeze, locked-finger cursor, tap clicks work; training ground v1 built (2026-12-21); open issues and the next-session plan are under M2 in [todo.txt](todo.txt).
 - **Created:** 2026-12-17
 
 ## Dev Environment
@@ -27,7 +28,7 @@ It is a **secondary mouse for when you're leaning back in your chair** and don't
 ## Testing Strategy
 
 1. **Automated tests** (`./test.sh`): the pure logic, with no camera needed. Gesture recognition, smoothing filter, cursor rollback, state machine, accidental input rules.
-2. **Replay tests:** the debug window can record **landmark traces** (hand/face point coordinates over time, never images) to a file. Recorded gestures become test fixtures, so thresholds can be retuned without performing the gesture again. Hand-only traces may be committed; face traces stay local (`recordings/`).
+2. **Replay tests:** the debug window can record **landmark traces** (hand/face point coordinates over time, never images) to a file. Recorded gestures become test fixtures, so thresholds can be retuned without performing the gesture again. Hand-only traces may be committed; face traces stay local (`recordings/`). Training takes now include head direction (`face`, `attention`): **strip those fields before turning a take into a fixture.**
 3. **Feel tests:** the owner, in the chair, with the debug window open. This can't be automated. The debug window writes a **text log** (recognized and rejected gestures, timings, CPU) that Claude can read afterwards.
 4. **Performance:** live CPU/memory in the debug window, plus Activity Monitor.
 5. No automated UI tests (those need Xcode). The menu bar UI is small enough to check by hand.
@@ -55,6 +56,7 @@ Rule: whenever a new kind of file appears that shouldn't be public, add it to `.
 | macOS junk | Noise | `.DS_Store` |
 | Claude Code local settings | Personal | `.claude/settings.local.json` |
 | **All images and video** (camera frames, screenshots, photos, recordings) | **Hard rule / privacy promise**: could show the owner's face, hands or room | every image/video extension, `recordings/`, `frames/`, `captures/`, `screenshots/`, `snapshots/`. Exception: `Assets/` icon sources |
+| Learned personal limits (`personal-profile.json`) | Personal measurements of how someone moves. Lives in `~/Library/Application Support/Trace/` | `personal-profile*.json` |
 | Calibration data (future) | Personal body and gaze measurements | add when calibration storage exists (normally in `~/Library`, not the repo) |
 
 ## Primary Use Case
@@ -84,6 +86,16 @@ Rule: whenever a new kind of file appears that shouldn't be public, add it to `.
 - Lightweight = **low CPU, GPU and battery use while running** on the user's machine.
 - Zero cost to build and maintain.
 
+## Training Ground (owner's idea, 2026-12-19; v1 built 2026-12-21)
+
+A guided recorder for **labeled** gesture data, so thresholds come from measurements instead of guesses.
+- **Pick a gesture** (left tap, right tap, double tap, squeeze, drag, each swipe…) **or "nothing"**: resting, chin on fist, scratching the face, moving the cursor, typing, talking with hands. The "nothing" samples catch false clicks, which hurt more than misses.
+- **Prompted reps:** a countdown, then a cue (sound + on-screen flash) for each rep, e.g. 10 reps with ~1.5 s between them. The cue times label each rep, so no clicking is needed. Repeat per posture (upright / leaning back) and per hand.
+- **Saved** as labeled JSON Lines (numbers only, never images) in `~/Library/Application Support/Trace/recordings/training/<gesture>/`.
+- **Analysis (Claude):** search the thresholds that catch the most real gestures with zero false positives on "nothing". Report hit rate and false-alarm rate per gesture, then lock the result in as replay tests.
+- **Learning (built 2026-12-21, `Learner.swift`):** a plain search over ~10 limits, no neural network: few takes needed, seconds to run, easy to inspect. Personal small taps run in a second detector beside the normal one, so learning adds clicks without breaking the ones that worked. Raise `LearnedProfile.currentVersion` whenever a detector changes; profiles are then learned again.
+- **Later:** the same flow becomes the in-app calibration (M6), tuning thresholds per user automatically. Possibly a small on-device classifier if rules plateau (Create ML ships with macOS).
+
 ## Gesture → Action Map
 
 The **owner's gesture set** (2026-12-19) lives in [GESTURES.md](GESTURES.md), with detection notes, conflicts, accidental input rules and fallbacks. Summary:
@@ -103,6 +115,10 @@ The **owner's gesture set** (2026-12-19) lives in [GESTURES.md](GESTURES.md), wi
 | 2026-12-17 | **Two input modes**: cursor mode is switched on and off with a gesture; quick gestures (swipes etc.) are always on, with no switch | A cursor needs a clutch to avoid drift; one-shot gestures should be instant |
 | 2026-12-19 | **Gesture set designed by the owner** (see GESTURES.md). Dropped: zoom, browser back/forward, media, volume | Keep v1 small |
 | 2026-12-19 | **Scrolling targets the gaze**, not the cursor: a one-finger swipe in free mode scrolls the element being looked at | Fits the "gaze = where" principle; no cursor mode needed to scroll |
+| 2026-12-21 | **Locked-finger cursor** (owner's idea): only hand movement, including wrist pivot, moves the cursor. Finger-only movement is ignored unless very slow | A tap no longer looks like moving. In replays, cursor travel while tapping fell 79 % and 91 % of real movement was kept |
+| 2026-12-21 | **Judge before acting** (owner: "i need intelligent rulesets"). Trace assumes tracker jitter isn't the user moving, and acts only on gestures meant for it: head toward the screen, palm toward the camera, not typing | Raw tracking isn't intent. Prefer rules about what a person could plausibly do or mean over loosening or tightening thresholds |
+| 2026-12-21 | **Trace learns from the training ground by itself** (owner: "that is the ground truth"). After every take it refits a few personal limits on all takes, tests them on repetitions it hasn't seen, and uses them only if they do better there. Stays cautious until resting/face/typing/talking takes exist | Everyone's gestures differ, and the owner's own squeezes and taps vary from day to day. If a real gesture is missed, first ask whether the *signal* is wrong, then adjust limits |
+| 2026-12-21 | Head direction (Apple face detection) pulled forward from M3 as the first "looking at the screen" check | Cheap (~6 checks/s, only with a hand in view); real eye gaze still comes in M3 |
 | 2026-12-17 | On-screen indicator: undecided, revisit later | — |
 | 2026-12-17 | **macOS only.** Swift + Apple Vision confirmed | Windows testing would be slow and hardware varies; prove the concept on Mac first |
 | 2026-12-17 | **Gesture set deferred.** Owner designs the signs after we list the mouse interactions to cover | Gestures should be designed deliberately, not guessed |

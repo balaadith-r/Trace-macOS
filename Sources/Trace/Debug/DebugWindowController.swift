@@ -14,7 +14,7 @@ final class DebugWindowController: NSObject, NSWindowDelegate {
     func show() {
         let window = self.window ?? makeWindow()
         self.window = window
-        pipeline.start()
+        pipeline.start(for: .debug)
         window.makeKeyAndOrderFront(nil)
         NSApp.activate()
     }
@@ -37,6 +37,6 @@ final class DebugWindowController: NSObject, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
-        pipeline.stop()
+        pipeline.stop(for: .debug)
     }
 }

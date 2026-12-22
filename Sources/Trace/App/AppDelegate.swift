@@ -5,6 +5,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem!
     private let pipeline = TrackingPipeline()
     private lazy var debugWindow = DebugWindowController(pipeline: pipeline)
+    private lazy var trainingWindow = TrainingWindowController(pipeline: pipeline)
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         DebugLog.shared.log("Trace \(Self.version) launched")
@@ -14,6 +15,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        pipeline.training.cancel()
         pipeline.stop()
         DebugLog.shared.log("Trace quit")
     }
@@ -36,6 +38,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         debugItem.target = self
         menu.addItem(debugItem)
 
+        let trainingItem = NSMenuItem(title: "Training Ground", action: #selector(showTrainingWindow), keyEquivalent: "t")
+        trainingItem.target = self
+        menu.addItem(trainingItem)
+
         let logItem = NSMenuItem(title: "Open Log Folder", action: #selector(openLogFolder), keyEquivalent: "")
         logItem.target = self
         menu.addItem(logItem)
@@ -47,6 +53,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func showDebugWindow() {
         debugWindow.show()
+    }
+
+    @objc private func showTrainingWindow() {
+        trainingWindow.show()
     }
 
     @objc private func openLogFolder() {

@@ -24,6 +24,9 @@ build/
 # Claude Code local settings
 .claude/settings.local.json
 
+# What Trace learned about a person (normally in ~/Library, not here)
+personal-profile*.json
+
 # Camera recordings / debug captures — privacy promise, never publish
 recordings/
 *.mov

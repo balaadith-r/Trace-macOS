@@ -68,17 +68,26 @@ import Testing
         #expect(run([(1, 0.4), (0, 0.2), (1, 0.4)]) == 1)
     }
 
+    @Test func relaxedHandCountsAsOpen() {
+        #expect(run([(0.6, 0.4), (0, 0.2), (0.6, 0.4)]) == 1)
+    }
+
     @Test func heldFistDoesNotToggle() {
         #expect(run([(1, 0.4), (0, 1.0), (1, 0.4)]) == 0)
     }
 
     @Test func halfCloseDoesNotToggle() {
-        #expect(run([(1, 0.4), (0.8, 0.2), (1, 0.4)]) == 0)   // 0.8: not open, not a fist
+        #expect(run([(1, 0.4), (0.6, 0.2), (1, 0.4)]) == 0)
     }
 
-    @Test func tooSlowDoesNotToggle() {
-        // Lingers half-closed, then fists and opens: the whole squeeze takes too long.
-        #expect(run([(1, 0.4), (0.8, 0.7), (0, 0.2), (1, 0.4)]) == 0)
+    @Test func slowlyClosingAndOpeningDoesNotToggle() {
+        let closing = (0...10).map { (1 - Double($0) / 10, 0.12) }
+        #expect(run([(1, 0.4)] + closing + closing.reversed() + [(1, 0.4)]) == 0)
+    }
+
+    /// The owner's small squeezes: fingers already half closed, only the joints fold in.
+    @Test func smallSqueezeFromAHalfClosedHandCounts() {
+        #expect(run([(0.45, 0.4), (0, 0.15), (0.45, 0.4)]) == 1)
     }
 
     @Test func mustBeOpenFirst() {
@@ -134,6 +143,12 @@ import Testing
     @Test func indexAndMiddleTogetherIsTwoFingerTap() {
         let r = run(index: Vec2(x: 0, y: -0.03), middle: Vec2(x: 0, y: -0.03), frames: 3)
         #expect(r.taps.first?.kind == .indexAndMiddle)
+    }
+
+    /// The middle finger is still out after a right click, and a left tap drags it along.
+    @Test func middleFingerDraggedAlongIsStillALeftTap() {
+        let r = run(index: Vec2(x: 0, y: -0.027), middle: Vec2(x: 0, y: -0.012), frames: 3)   // 30 % and 13 %
+        #expect(r.taps.first?.kind == .index)
     }
 
     @Test func slowBendIsNotATap() {

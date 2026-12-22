@@ -13,9 +13,9 @@
 
 | # | Action | Gesture (owner) | Mode | Detection | Risk |
 |---|--------|-----------------|------|-----------|------|
-| 1 | **Toggle cursor mode** (engage / disengage) | **Squeeze**: curl all fingers fully into the palm, like a tight fist, then release. Same gesture both ways, like a switch | Both | Count it only as a quick **open → tight fist → open** event (within ~0.6 s), with fingertips touching the palm. Holding a fist doesn't count | **Medium**: resting your chin on a fist is very common in the leaning-back pose. The open-close-open motion, gaze, and a "hand not touching face" check handle it |
-| 2 | **Left click** (two quick taps = **double click**) | **Index finger tap** in mid-air, like tapping a touchscreen: a quick flick forward and back | Cursor | **Measured (2026-12-19):** the finger points at the camera, so it looks 15–25 % *shorter* for 2–4 frames. Detected as a 12.5 %+ drop vs the last 2 frames, recovering within 0.35 s | **Medium** (was High): every tap in the owner's recording is caught, with no known false positives. Live retest pending |
-| 3 | **Right click** | Same tap, with **index + middle together** | Cursor | Same as left click, but both fingers move together | **High**, same depth issue. It also has to be told apart from a left click where the middle finger twitches |
+| 1 | **Toggle cursor mode** (engage / disengage) | **Squeeze**: curl all fingers fully into the palm, like a tight fist, then release. Same gesture both ways, like a switch | Both | Count it only as a quick **open → tight fist → open** event (within ~1 s; a relaxed, half-open hand counts as open, and small squeezes count: Trace watches fingertips *and* middle finger joints, compared with a moment ago), with the **palm toward the camera** and the **head toward the screen**, with fingertips touching the palm. Holding a fist doesn't count | **Medium**: resting your chin on a fist is very common in the leaning-back pose. The open-close-open motion, gaze, and a "hand not touching face" check handle it |
+| 2 | **Left click** (two quick taps = **double click**) | **Index finger tap** in mid-air, like tapping a touchscreen: a quick flick forward and back | Cursor | **Measured (2026-12-19):** the finger points at the camera, so it looks 15–25 % *shorter* for 2–4 frames. Detected as an 11 %+ drop vs the last 2 frames, recovering within 0.45 s, **and** the finger must out-move the hand (tuned on labeled takes, 2026-12-21) | **Medium** (was High): every tap in the owner's recording is caught, with no known false positives. Live retest pending |
+| 3 | **Right click** | Same tap, with **index + middle together** | Cursor | Same as left click, but both fingers move together | **High**, same depth issue. A left click also drags the middle finger along a little (30–60 % as far), so for a right click it must move at least 70 % as much as the index finger |
 | 4 | **Drag** | **Pinch (thumb + index) and hold**, move, release to drop | Cursor | Thumb tip meets index tip and stays for > ~300 ms; the cursor follows the hand; separating drops | Low |
 | 5 | **Scroll the thing you're looking at** | **One-finger directional swipe** (index up, swipe up/down/left/right) | **Free only** | Index up and others curled, then a quick movement above a speed threshold. The scroll goes to the window or element **under your gaze**, not the cursor | Medium: needs a speed threshold so slow pointing doesn't count, plus a cooldown so the return movement doesn't scroll back |
 | 6 | **Switch desktop** (left / right) | **Show palm, then 4-finger swipe** in that direction | Free | Two steps: open palm (5 fingers) held ~0.3 s to arm it → thumb folds → 4 fingers swipe left/right within ~1 s. Sends Ctrl + ← / → | Low: the arming step makes accidents unlikely |
@@ -28,9 +28,9 @@ Zoom, browser back/forward, play/pause, volume, App Exposé / Show Desktop.
 ## How the Cursor Moves (in cursor mode)
 
 - When cursor mode turns on, the cursor **jumps to where you're looking**, and the hand takes over from there.
-- Hand shape: **relaxed open hand**. The cursor follows the **index fingertip** (owner's choice: better precision than the palm).
+- Hand shape: **relaxed open hand**. The cursor follows the **index fingertip as carried by the hand** (owner's choice, 2026-12-21): moving the hand or pivoting the wrist moves the cursor. The finger moving on its own doesn't, unless it's very slow.
 - It moves **trackpad-style** (small finger movement → cursor movement, with acceleration).
-- Because the index finger also taps to click, the fingertip moves during a tap. Fix:
+- So a tap mostly doesn't move the cursor. For what's left:
   - keep a short history (~150 ms) of cursor positions;
   - when a tap or pinch is recognized, **roll the cursor back** to where it was just before the finger started moving, then click there;
   - freeze the cursor until the tap or pinch ends.
